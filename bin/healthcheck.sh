@@ -1,5 +1,6 @@
 #!/bin/sh
 # Sibling Docs: bin/README.md | Decisions: bin/DECISIONS.md
+set -eu
 
 # This is a path to execute scripts on a healthy Tailscale,
 # must be the same path as set in entrypoint.sh
@@ -29,7 +30,7 @@ update_warp_firewall() {
   nft "insert rule inet cloudflare-warp input ct state established,related accept comment \"tailzerotrust\""
 }
 
-if [ "$1" = "warp-firewall" ]; then
+if [ "${1:-}" = "warp-firewall" ]; then
   update_warp_firewall
   exit 0
 fi
@@ -69,7 +70,7 @@ if ! curl -fsS http://127.0.0.1:9090/ >/dev/null 2>&1; then
 fi
 
 # Check Tailscale health using the health check endpoint
-HEALTHZ_CODE="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9002/healthz")"
+HEALTHZ_CODE="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9002/healthz" 2>/dev/null || echo 000)"
 echo "Tailscale health endpoint returned response code: ${HEALTHZ_CODE}"
 if [ "$HEALTHZ_CODE" != "200" ]; then
   # The system is not healthy, delete epoch if present

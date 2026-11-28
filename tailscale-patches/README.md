@@ -13,4 +13,5 @@ Patched Tailscale source patches inherited from TailGuard, applied during the ba
 ## Key Risks & Invariants
 
 - Patches must apply cleanly against the pinned Tailscale version in the base image (`ghcr.io/eurocruz/tailzerotrust`); version bumps may require rebase.
+- Shell strict-mode hardening does not touch patch files; patches remain unchanged.
 - Do not edit patch files by hand without regenerating via `git format-patch`.

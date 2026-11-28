@@ -11,6 +11,6 @@ Shell entrypoint and healthcheck for the TailZeroTrust container. `entrypoint.sh
 
 ## Key Risks & Invariants
 
-- Must run under `set -e` (entrypoint) / strict checks (healthcheck); firewall rules must be idempotent on re-runs.
+- Must run under `set -eu` (entrypoint and healthcheck); firewall rules must be idempotent on re-runs.
 - Healthcheck is the container's liveness gate; a failing probe restarts the container.
 - Do not break the WARP firewall exceptions (0x80000 mark) or tailnet routing.

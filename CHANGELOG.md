@@ -11,3 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Governance onboarding: `AGENTS.md`, `docs/conventions.md`, Living Folder Docs for `bin/` and `tailscale-patches/`, Kanban task directories.
 - 2026-11-26: Infra correctness & currency audit (task 01) plus follow-up GHA pins bump task (task 02). Audit verified base image, Tailscale, WARP, mihomo current; identified 5 GHA pin drifts.
 - 2026-11-26: Bumped five GitHub Actions pins in ghcr-publish.yml to latest within same major (setup-buildx v4.4.1, login v4.8.0, metadata v6.2.0, build-push v7.4.0, cosign v4.1.4). No breaking changes found.
+
+### Changed
+- 2026-11-28: Hardened shell strict mode in `bin/entrypoint.sh` and `bin/healthcheck.sh` (`set -eu` plus `${VAR:-}` default guards) per Defensive Shell Protocol. No firewall/routing logic changed. All infra pins verified current (Tailscale v1.104.7, WARP 2026.8.2115.0, mihomo v1.19.34, GHA pins at latest in major); `actions/checkout` v6→v7 major bump deferred.

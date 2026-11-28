@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sibling Docs: bin/README.md | Decisions: bin/DECISIONS.md
 
-set -e
+set -eu
 
 STARTUP_EPOCH_PATH="/tailzerotrust/.startup-epoch"
 
@@ -57,18 +57,18 @@ echo "** Start Cloudflare WARP    **"
 echo "******************************"
 
 mkdir -p "${WARP_DIR}"
-if [ -n "${WARP_ORGANIZATION}" ]; then
+if [ -n "${WARP_ORGANIZATION:-}" ]; then
   # Zero Trust enrollment happens on its own from the MDM file
-  echo "Enrolling to Zero Trust organization: ${WARP_ORGANIZATION}"
+  echo "Enrolling to Zero Trust organization: ${WARP_ORGANIZATION:-}"
   {
     echo "<dict>"
-    echo "  <key>organization</key><string>${WARP_ORGANIZATION}</string>"
-    if [ -n "${WARP_AUTH_CLIENT_ID}" ]; then
-      echo "  <key>auth_client_id</key><string>${WARP_AUTH_CLIENT_ID}</string>"
-      echo "  <key>auth_client_secret</key><string>${WARP_AUTH_CLIENT_SECRET}</string>"
+    echo "  <key>organization</key><string>${WARP_ORGANIZATION:-}</string>"
+    if [ -n "${WARP_AUTH_CLIENT_ID:-}" ]; then
+      echo "  <key>auth_client_id</key><string>${WARP_AUTH_CLIENT_ID:-}</string>"
+      echo "  <key>auth_client_secret</key><string>${WARP_AUTH_CLIENT_SECRET:-}</string>"
     fi
-    if [ -n "${WARP_PROTOCOL}" ]; then
-      echo "  <key>warp_tunnel_protocol</key><string>${WARP_PROTOCOL}</string>"
+    if [ -n "${WARP_PROTOCOL:-}" ]; then
+      echo "  <key>warp_tunnel_protocol</key><string>${WARP_PROTOCOL:-}</string>"
     fi
     echo "  <key>service_mode</key><string>warp</string>"
     echo "  <key>auto_connect</key><integer>1</integer>"
@@ -97,23 +97,23 @@ until warp status >/dev/null 2>&1; do
   i=$((i + 1))
 done
 
-if [ -n "${WARP_CONNECTOR_TOKEN}" ]; then
+if [ -n "${WARP_CONNECTOR_TOKEN:-}" ]; then
   echo "Registering as a WARP Connector"
-  warp registration show >/dev/null 2>&1 || warp connector new "${WARP_CONNECTOR_TOKEN}"
-elif [ -z "${WARP_ORGANIZATION}" ]; then
+  warp registration show >/dev/null 2>&1 || warp connector new "${WARP_CONNECTOR_TOKEN:-}"
+elif [ -z "${WARP_ORGANIZATION:-}" ]; then
   echo "Registering to consumer WARP"
   warp registration show >/dev/null 2>&1 || warp registration new
-  if [ -n "${WARP_LICENSE_KEY}" ]; then
-    warp registration license "${WARP_LICENSE_KEY}"
+  if [ -n "${WARP_LICENSE_KEY:-}" ]; then
+    warp registration license "${WARP_LICENSE_KEY:-}"
   fi
   warp mode warp
 fi
 warp connect >/dev/null 2>&1 || true
 
-echo "Waiting for WARP to connect (timeout ${WARP_CONNECT_TIMEOUT}s)"
+echo "Waiting for WARP to connect (timeout ${WARP_CONNECT_TIMEOUT:-120}s)"
 i=0
 until warp status 2>/dev/null | grep -qw Connected; do
-  if ! kill -0 "$WARP_PID" 2>/dev/null || [ "$i" -ge "${WARP_CONNECT_TIMEOUT}" ]; then
+  if ! kill -0 "$WARP_PID" 2>/dev/null || [ "$i" -ge "${WARP_CONNECT_TIMEOUT:-120}" ]; then
     echo "WARP failed to connect, exiting"
     warp status || true
     exit 1
@@ -126,8 +126,8 @@ warp status
 # Docker's embedded resolver answers from the host outside the tunnel, use the
 # fallback nameservers instead unless WARP has set up its own
 if grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf; then
-  echo "Replacing Docker DNS resolver with: ${TG_NAMESERVERS}"
-  for nameserver in $(echo "${TG_NAMESERVERS}" | tr "," "\n"); do
+  echo "Replacing Docker DNS resolver with: ${TG_NAMESERVERS:-}"
+  for nameserver in $(echo "${TG_NAMESERVERS:-}" | tr "," "\n"); do
     if ipcalc -s -c "$nameserver"; then
       echo "nameserver $nameserver"
     else
@@ -187,7 +187,7 @@ iptables -P INPUT DROP
 iptables -N tg-input
 # Allow mihomo mixed proxy through the container firewall
 iptables -I tg-input 1 -p tcp --dport 7890 -j ACCEPT
-if [ "${TG_EXPOSE_HOST}" -eq 1 ]; then
+if [ "${TG_EXPOSE_HOST:-0}" -eq 1 ]; then
   iptables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
   iptables -A tg-input -i "${TS_DEVICE}" -j ACCEPT
 else
@@ -221,7 +221,7 @@ ip6tables -P INPUT DROP
 ip6tables -N tg-input
 # Allow mihomo mixed proxy through the container firewall
 ip6tables -I tg-input 1 -p tcp --dport 7890 -j ACCEPT
-if [ "${TG_EXPOSE_HOST}" -eq 1 ]; then
+if [ "${TG_EXPOSE_HOST:-0}" -eq 1 ]; then
   ip6tables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
   ip6tables -A tg-input -i "${TS_DEVICE}" -j ACCEPT
 else
@@ -299,7 +299,7 @@ export TS_USERSPACE="false"
 export TS_NETMON_IGNORE="${WARP_DEVICE}"
 export TS_TAILSCALED_EXTRA_ARGS="--tun=${TS_DEVICE} --port=${TS_PORT}"
 TS_EXTRA_ARGS="--reset --accept-routes --advertise-exit-node"
-if [ -n "${TS_LOGIN_SERVER}" ]; then TS_EXTRA_ARGS="$TS_EXTRA_ARGS --login-server=${TS_LOGIN_SERVER}"; fi
+if [ -n "${TS_LOGIN_SERVER:-}" ]; then TS_EXTRA_ARGS="$TS_EXTRA_ARGS --login-server=${TS_LOGIN_SERVER:-}"; fi
 export TS_EXTRA_ARGS
 
 # Record the startup epoch to file for reference
