@@ -4,6 +4,7 @@
 **Source:** manager
 **Type:** improvement
 **Status:** closed
+**Finished:** 2026-11-28T14:26:55Z
 **Submitted:** 2026-11-28T14:22:05Z
 **Started:** 2026-11-28T14:21:43Z
 
@@ -88,21 +89,7 @@ Manager closure approval 2026-11-28: "Approved for closure".
 ## Factual Git Diff
 
 <!-- BEGIN_GIT_DIFF -->
-```diff
-diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 63242ab..e2a6061 100644
---- a/CHANGELOG.md
-+++ b/CHANGELOG.md
-@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
- 
- ## [Unreleased]
- 
-+## [v1.104.7-warp2026.8.2115.0-mihomo.1] - 2026-11-28
-+
- ### Added
- - Governance onboarding: `AGENTS.md`, `docs/conventions.md`, Living Folder Docs for `bin/` and `tailscale-patches/`, Kanban task directories.
- - 2026-11-26: Infra correctness & currency audit (task 01) plus follow-up GHA pins bump task (task 02). Audit verified base image, Tailscale, WARP, mihomo current; identified 5 GHA pin drifts.
-```
+**Factual Git Diff:** Stored in Commit Hash: `733da5b03835313c0490539464f57c841de6b0af`
 <!-- END_GIT_DIFF -->
 " path">
 /home/mohammad/TailZeroTrust/tasks/backlog/04-release-version-bump.md
