@@ -3,3 +3,6 @@
 state/
 warp/
 tasks/.sessions/
+
+# Custom Context MCP reports
+context-reports/
