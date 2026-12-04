@@ -1,9 +1,10 @@
 # Task 06: Rebuild and Deploy Latest TailZeroTrust Locally
 
-**File:** `tasks/qa/06-rebuild-and-deploy-latest-locally.md`
+**File:** `tasks/completed/06-rebuild-and-deploy-latest-locally.md`
 **Source:** manager
 **Type:** improvement
-**Status:** in-progress
+**Status:** closed
+**Finished:** 2026-12-04T08:55:07Z
 **Submitted:** 2026-12-04T08:50:40Z
 **Started:** 2026-12-04T08:49:18Z
 **Estimate:** 1h
@@ -32,7 +33,7 @@ Rebuild the latest TailZeroTrust image locally and deploy the full stack with th
 - [x] Rebuild latest image locally.
 - [x] Deploy/recreate stack with current env.
 - [x] Verify container health, WARP, Tailscale, and mihomo.
-- [ ] Record verification evidence and hand off to QA/review via `brain_turn`.
+- [x] Record verification evidence and hand off to QA/review via `brain_turn`.
 
 ## Acceptance Criteria
 
@@ -81,10 +82,10 @@ Autopilot locked. Rebuild/deploy executed locally with existing local base `tail
 
 No code changes were required for this deploy task; only task tracking and verification evidence were recorded.
 
+- **Closure approval (2026-12-04)**: Manager answered exactly `Approved for closure` to the relayed Code Reviewer PO_REVIEW_PENDING question. Lint output: `✅ /home/mohammad/TailZeroTrust/tasks/qa/06-rebuild-and-deploy-latest-locally.md passed Task File linting.` Closing via the required closure path.
+
 ## Factual Git Diff
 
 <!-- BEGIN_GIT_DIFF -->
-```diff
-No code changes detected or staged.
-```
+**Factual Git Diff:** Stored in Commit Hash: `6d1bbe020411ebbd4aa5794e00c9010390585a5c`
 <!-- END_GIT_DIFF -->
