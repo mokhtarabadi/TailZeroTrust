@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hotfix Task 05 QA: base provenance documented, compose tolerates missing .env with safe defaults, ownership evidence recorded, README ports and identity restored.
 - Hotfix QA round 2: bootstrap asserts TS and WARP versions, strict shell restored, runtime health re-verified.
 - Review fix: README operational reference restored and Dockerfile provenance clarified to state upstream derivation.
+- Governance audit: `.gitignore` now covers OpenCode/goal runtime scratch paths, removed tracked `context-reports/` artifact, and documented runtime-state ignore rules in `AGENTS.md` and `docs/conventions.md`.
 
 ## [v1.104.7-warp2026.8.2115.0-mihomo.1] - 2026-11-28
 

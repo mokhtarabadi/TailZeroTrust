@@ -68,3 +68,11 @@ All vertical slices and component directories across projects in this ecosystem 
 2. **One-Line Code Pointer Standard** — Primary source files within the component directory must include a top-line comment pointing directly to the sibling docs:
    - Shell: `# Sibling Docs: <relative-path>/README.md | Decisions: <relative-path>/DECISIONS.md`
 3. **Synchronization Invariant** — Whenever source code inside a component directory is added, refactored, or altered in behavior or data contract, the sibling `README.md` and `DECISIONS.md` MUST be inspected and updated within the same task. Silent overrides of existing architectural decisions are strictly forbidden.
+
+## Runtime-State Ignore Rules
+
+Per-project runtime state MUST be gitignored while deliberate checked-in configuration MUST remain tracked.
+
+1. **Ignore actual runtime paths only:** plugin/session/goal/worktree/state JSON, Brain transcripts, context reports, and bind-mounted runtime data directories.
+2. **Never ignore deliberate config:** `.opencode/smart-compact.jsonc` and other intentional project config files are not runtime state.
+3. **No speculative entries:** add a path only after detecting it in the audited project; never duplicate an existing ignore rule.

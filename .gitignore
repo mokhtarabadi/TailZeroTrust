@@ -15,3 +15,10 @@ warp/
 # Project runtime/session artifacts
 tasks/.sessions/
 context-reports/
+
+# OpenCode/goal runtime scratch (not deliberate checked-in config)
+.opencode/goals/
+.opencode/goal-state.json
+.opencode/goal-evidence.json
+STOP_GOAL
+.opencode/STOP_GOAL

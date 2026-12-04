@@ -67,7 +67,7 @@ You MUST strictly adhere to these exact paths. Do not create duplicates elsewher
 - **Conventions:** `docs/conventions.md`
 - **Agent Skills (local):** `.opencode/skills/<skill-name>/SKILL.md` — **none installed; global skills apply**
 - **Active Tasks:** `tasks/backlog/<task-name>.md`, `tasks/in-progress/`, `tasks/qa/`, `tasks/completed/`, `tasks/archive/`
-- **Runtime State (gitignored):** `state/`, `warp/`, `tasks/.sessions/` (when present)
+- **Runtime State (gitignored):** `state/`, `warp/`, `tasks/.sessions/`, `context-reports/`, `.opencode/goals/`, `.opencode/goal-state.json`, `.opencode/goal-evidence.json`, `STOP_GOAL`, `.opencode/STOP_GOAL` (when present). Deliberate checked-in config such as `.opencode/smart-compact.jsonc` is not runtime state and must not be gitignored.
 
 ## 🛑 SKILL LOADING RULES
 
