@@ -8,6 +8,7 @@ Shell entrypoint and healthcheck for the TailZeroTrust container. `entrypoint.sh
 
 - `entrypoint.sh` — main container entrypoint: WARP daemon + enrollment, mihomo proxy startup, TailGuard firewall (iptables/ip6tables/nftables), Tailscale daemon launch.
 - `healthcheck.sh` — Docker healthcheck: firewall chain enforcement, WARP/mihomo/Tailscale probes, delayed-script runner.
+- `bootstrap-base.sh` — local host bootstrap: pulls and retags the base image as `tailzerotrust-base:local` before compose build.
 
 ## Key Risks & Invariants
 

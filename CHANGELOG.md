@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Self-contained local Docker build: Dockerfile now builds from local `tailzerotrust-base:local` with mihomo overlay; `docker-compose.yml` uses `tailzerotrust-mihomo:local` and `pull_policy: build`.
+- Compose hardened to host bind mounts (`./state`, `./warp`) with gitignored runtime data and `env_file: .env`; added comprehensive `.env.example`.
+- Project cleanup: restored proper `.gitignore`, updated README/tailscale-patches docs, removed upstream remote/image references from active files.
+
+### Fixed
+- Hotfix Task 05 QA: base provenance documented, compose tolerates missing .env with safe defaults, ownership evidence recorded, README ports and identity restored.
+- Hotfix QA round 2: bootstrap asserts TS and WARP versions, strict shell restored, runtime health re-verified.
+- Review fix: README operational reference restored and Dockerfile provenance clarified to state upstream derivation.
+
 ## [v1.104.7-warp2026.8.2115.0-mihomo.1] - 2026-11-28
 
 ### Added

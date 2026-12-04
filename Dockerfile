@@ -1,4 +1,9 @@
-FROM ghcr.io/eurocruz/tailzerotrust:latest
+# Base provenance: local retag created via bin/bootstrap-base.sh from upstream latest
+# Upstream source is ghcr.io/eurocruz/tailzerotrust latest and bootstrap asserts TS v1.106.3 and WARP 2026.9.3927.0.
+# Clean hosts must run bin/bootstrap-base.sh once before docker compose build.
+# Local build still derives from upstream and future refresh must record bootstrap version outputs.
+# Compose uses local image tailzerotrust-mihomo:local with pull_policy build.
+FROM tailzerotrust-base:local
 
 # Install mihomo (latest release)
 ARG MIHOMO_VERSION="v1.19.34"
@@ -13,8 +18,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY mihomo-config.yaml /tailzerotrust/mihomo-config.yaml
 
 # Override entrypoint with our modified version.
-# It starts mihomo after WARP connects, sets up firewall rules including
-# port 7890, and then starts Tailscale.
 COPY bin/entrypoint.sh /tailzerotrust/entrypoint.sh
 RUN chmod 755 /tailzerotrust/entrypoint.sh
 
