@@ -15,16 +15,6 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
-  # Called by update.yml when Tailscale or WARP has a new release
-  workflow_call:
-    inputs:
-      ref:
-        type: string
-        required: true
-      version:
-        type: string
-        required: false
-        default: ""
 
 env:
   # Use docker.io for Docker Hub if empty
@@ -47,15 +37,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.ref || github.ref }}
 
       - name: Resolve release version
         id: version
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            echo "tag=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.ref_type }}" = tag ]; then
+          if [ "${{ github.ref_type }}" = tag ]; then
             echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
           fi
 

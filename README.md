@@ -19,8 +19,9 @@ Docker Compose setup for TailZeroTrust: a Tailscale exit node whose traffic egre
    chmod 600 .env
    ```
 2. Set at least `TS_AUTHKEY` in `.env` for unattended Tailscale login.
-3. Start/recreate:
+3. Build locally and start/recreate:
    ```sh
+   docker compose build
    docker compose up -d --force-recreate
    ```
 4. Verify:
@@ -42,7 +43,7 @@ These directories contain runtime data and should remain gitignored. Project fil
 
 - If Tailscale is logged out, the container healthcheck fails because `ts-*` iptables chains are not installed. Fix by setting a valid `TS_AUTHKEY` in `.env` and recreating.
 - WARP consumer registration is persisted in `./warp`; Tailscale state is persisted in `./state`.
-- Image is built locally from the self-contained `Dockerfile` (`docker compose build` / `pull_policy: build`).
+- Image is built locally from Ubuntu 24.04. WARP, Tailscale with the three patches, and mihomo are installed during `docker build`; there is no upstream image and no host bootstrap step.
 
 ## Ports
 
@@ -62,13 +63,13 @@ Container name is tailzerotrust-mihomo. Default hostname is warp-exit-mihomo via
 
 Leave WARP_ORGANIZATION empty for consumer WARP. For Zero Trust set WARP_ORGANIZATION plus WARP_AUTH_CLIENT_ID and WARP_AUTH_CLIENT_SECRET in .env. Alternative is WARP_CONNECTOR_TOKEN.
 
-## Local Base Build
+## Local Image Build
 
-Run bin/bootstrap-base.sh once to create tailzerotrust-base:local, then run docker compose build. Compose uses pull_policy build and image tailzerotrust-mihomo:local.
+Run `docker compose build` on any clean host. The Dockerfile starts from `ubuntu:24.04`, installs the official `cloudflare-warp` apt package, builds Tailscale v1.106.4 and `containerboot` from source with the three patches in `tailscale-patches/`, and installs mihomo v1.19.34 with digest verification. Compose uses `pull_policy: build` and image `tailzerotrust-mihomo:local`. No upstream image or bootstrap script is involved.
 
 ## How It Works
 
-WARP routes egress through CloudflareWARP interface with firewall guard. Patched Tailscale keeps tailnet routes and ignores CloudflareWARP interface. Forwarded tailnet packets leave only through WARP and drop when WARP is down. mihomo runs in container network namespace so proxy egress uses WARP.
+WARP routes egress through CloudflareWARP interface with firewall guard; consumer mode is pinned to WireGuard. Patched Tailscale keeps tailnet routes and ignores CloudflareWARP interface. Forwarded tailnet packets leave only through WARP and drop when WARP is down. mihomo runs in container network namespace so proxy egress uses WARP over both IPv4 and IPv6. The healthcheck requires `warp=on` on traces through port 7890 in both families, so a broken proxy egress fails the container.
 
 ## Advanced Settings
 

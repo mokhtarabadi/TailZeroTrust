@@ -16,3 +16,17 @@
 - 2026-11-28 follow-up: restored `STARTUP_EPOCH_PATH` definition immediately after `set -eu` (hotfix) and tightened `TG_EXPOSE_HOST`/`WARP_CONNECT_TIMEOUT` numeric defaults in guards. Verified shellcheck clean.
 - 2026-11-28 QA second hotfix: HEALTHZ_CODE curl fallback (2>/dev/null || echo 000) for set -e safety.
 - 2026-11-28 review fix: stripped task-number reference from tailscale-patches/README.md; factual diff refreshed.
+
+## 2026-12-06 ADR-003: Local Ubuntu build and authoritative healthcheck
+
+- **Context:** The upstream base image and its host bootstrap step were removed. All components now install during `docker build` from Ubuntu 24.04. The WARP client now defaults to MASQUE, and the repo's hardened healthcheck was not copied into the image.
+- **Decision:** Build Tailscale v1.106.4 and `containerboot` from source with the three patches applied, install `cloudflare-warp` from the official apt repository, pin consumer WARP to WireGuard, copy `bin/healthcheck.sh` into the image, and declare it as the Docker HEALTHCHECK. Keep `set -eu` in both scripts; `pipefail` remains deferred under POSIX sh.
+- **Consequences:** Builds are larger and slower but fully local and reproducible. A failing proxy trace now fails the container health gate. Zero Trust and connector enrollment keep their MDM-controlled tunnel protocol.
+- **Rollback:** Restore the previous Dockerfile, compose file, and scripts from git history and reintroduce the retired bootstrap step.
+
+## 2026-12-06 ADR-004: Enable IPv6 in the mihomo proxy
+
+- **Context:** The container already has an IPv6-enabled bridge and ip6tables rules, and WARP provides a global IPv6 address on the CloudflareWARP interface, but mihomo had `ipv6: false`.
+- **Decision:** Set `ipv6: true` in mihomo-config.yaml, keep DIRECT routing and port 7890, and add an IPv6 Cloudflare trace probe to healthcheck.sh alongside the IPv4 probe.
+- **Consequences:** Proxy egress now works over both families; verification confirmed `warp=on` through `http://[::1]:7890`. A missing IPv6 route now fails the container health gate.
+- **Rollback:** Set `ipv6: false` and remove the IPv6 healthcheck probe.

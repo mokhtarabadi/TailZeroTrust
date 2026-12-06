@@ -81,11 +81,20 @@ else
 fi
 
 mkdir -p /run/dbus
-rm -f /run/dbus/pid
-dbus-daemon --system
+if pidof dbus-daemon; then
+  echo "dbus-daemon already running"
+else
+  rm -f /run/dbus/pid
+  dbus-daemon --system
+fi
 
-warp-svc &
-WARP_PID=$!
+if pidof warp-svc; then
+  echo "warp-svc already running"
+  WARP_PID="$(pidof warp-svc | cut -f 1 -d " ")"
+else
+  warp-svc &
+  WARP_PID=$!
+fi
 
 i=0
 until warp status >/dev/null 2>&1; do
@@ -108,6 +117,15 @@ elif [ -z "${WARP_ORGANIZATION:-}" ]; then
   fi
   warp mode warp
 fi
+
+# Consumer WARP defaults to MASQUE. Pin WireGuard so the CloudflareWARP
+# interface and the firewall rules keep their expected shape. Zero Trust
+# enrollment and connector mode keep their protocol from MDM.
+if [ -z "${WARP_ORGANIZATION:-}" ] && [ -z "${WARP_CONNECTOR_TOKEN:-}" ]; then
+  echo "Setting WARP tunnel protocol to WireGuard"
+  warp tunnel protocol set WireGuard
+fi
+
 warp connect >/dev/null 2>&1 || true
 
 echo "Waiting for WARP to connect (timeout ${WARP_CONNECT_TIMEOUT:-120}s)"

@@ -69,6 +69,20 @@ if ! curl -fsS http://127.0.0.1:9090/ >/dev/null 2>&1; then
   exit 1
 fi
 
+# Check the mixed proxy port and that its egress really uses WARP
+if ! curl -fsS -x "http://127.0.0.1:7890" --max-time 10 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on$'; then
+  echo "mihomo proxy on 7890 is not egressing through WARP"
+  rm -f "${HEALTHY_EPOCH_PATH}"
+  exit 1
+fi
+
+# Check the same mixed proxy over IPv6
+if ! curl -6 -fsS -x "http://[::1]:7890" --max-time 10 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on$'; then
+  echo "mihomo IPv6 proxy on 7890 is not egressing through WARP"
+  rm -f "${HEALTHY_EPOCH_PATH}"
+  exit 1
+fi
+
 # Check Tailscale health using the health check endpoint
 HEALTHZ_CODE="$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9002/healthz" 2>/dev/null || echo 000)"
 echo "Tailscale health endpoint returned response code: ${HEALTHZ_CODE}"

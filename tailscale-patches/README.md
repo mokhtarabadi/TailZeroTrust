@@ -2,7 +2,7 @@
 
 ## Duties
 
-Patched Tailscale source patches inherited from TailGuard, applied during the base image build. They prevent Tailscale from taking over default routes and from adding conflicting firewall rules, so WARP retains egress control.
+Patched Tailscale source patches inherited from TailGuard, applied during the local Docker build. They prevent Tailscale from taking over default routes and from adding conflicting firewall rules, so WARP retains egress control.
 
 ## Files
 
@@ -12,6 +12,6 @@ Patched Tailscale source patches inherited from TailGuard, applied during the ba
 
 ## Key Risks & Invariants
 
-- Patches must apply cleanly against the base image prepared by bin/bootstrap-base.sh with expected TS v1.106.3 and WARP 2026.9.3927.0; version bumps may require rebase.
+- Patches were authored against Tailscale v1.106.3. The local build now targets v1.106.4 and applies each patch with `git apply --check` before `git apply`; a failing hunk stops the build and requires a rebase. Apply status for v1.106.4 is recorded in DECISIONS.md.
 - Shell strict-mode hardening does not touch patch files; patches remain unchanged.
 - Do not edit patch files by hand without regenerating via `git format-patch`.

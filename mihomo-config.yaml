@@ -1,13 +1,20 @@
 # mihomo mixed proxy inside TailZeroTrust container.
 # All traffic egresses via the container's WARP tunnel.
+# allow-lan plus bind '*' is required for the Docker 7890 port mapping; the
+# container firewall restricts 7890 to the host and the only consumer is the
+# local host. No upstream proxies are defined: egress is DIRECT through WARP
+# over both IPv4 and IPv6, using the container's IPv6-enabled bridge and WARP
+# tunnel. The healthcheck probes both families through the mixed port.
 mixed-port: 7890
 allow-lan: true
 bind-address: '*'
 mode: rule
 log-level: info
-ipv6: false
+ipv6: true
 external-controller: 127.0.0.1:9090
 proxies: []
 proxy-groups: []
+# Policy is intentionally minimal: every connection is DIRECT from the
+# container network namespace, so it follows the WARP default route.
 rules:
   - MATCH,DIRECT
