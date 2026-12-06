@@ -20,5 +20,6 @@ context-reports/
 .opencode/goals/
 .opencode/goal-state.json
 .opencode/goal-evidence.json
+.opencode/goal-gc.log
 STOP_GOAL
 .opencode/STOP_GOAL
