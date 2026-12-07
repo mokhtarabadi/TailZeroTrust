@@ -162,7 +162,40 @@ echo "** Start mihomo proxy        **"
 echo "******************************"
 
 mkdir -p /tailzerotrust/mihomo-data
-cp /tailzerotrust/mihomo-config.yaml /tailzerotrust/mihomo-data/config.yaml
+# MIHOMO_IP_VERSION selects proxy egress only. dual keeps both families.
+# ipv6 forces every proxied destination onto IPv6; IPv4-only sites fail.
+# Tailscale exit-node forwarding is not affected.
+MIHOMO_IP_VERSION="${MIHOMO_IP_VERSION:-ipv6}"
+case "$MIHOMO_IP_VERSION" in
+  dual|ipv6) ;;
+  *)
+    echo "MIHOMO_IP_VERSION must be dual or ipv6, got: ${MIHOMO_IP_VERSION}" >&2
+    exit 1
+    ;;
+esac
+if [ "$MIHOMO_IP_VERSION" = "ipv6" ]; then
+  cat > /tailzerotrust/mihomo-data/config.yaml <<'EOF'
+mixed-port: 7890
+allow-lan: true
+bind-address: '*'
+mode: rule
+log-level: info
+ipv6: true
+external-controller: 127.0.0.1:9090
+proxies:
+  - name: direct-ipv6
+    type: direct
+    udp: true
+    ip-version: ipv6
+proxy-groups: []
+rules:
+  - MATCH,direct-ipv6
+EOF
+  echo "mihomo proxy egress forced to IPv6"
+else
+  cp /tailzerotrust/mihomo-config.yaml /tailzerotrust/mihomo-data/config.yaml
+  echo "mihomo proxy egress is dual-stack"
+fi
 
 /usr/local/bin/mihomo -d /tailzerotrust/mihomo-data &
 MIHOMO_PID=$!

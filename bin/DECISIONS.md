@@ -30,3 +30,10 @@
 - **Decision:** Set `ipv6: true` in mihomo-config.yaml, keep DIRECT routing and port 7890, and add an IPv6 Cloudflare trace probe to healthcheck.sh alongside the IPv4 probe.
 - **Consequences:** Proxy egress now works over both families; verification confirmed `warp=on` through `http://[::1]:7890`. A missing IPv6 route now fails the container health gate.
 - **Rollback:** Set `ipv6: false` and remove the IPv6 healthcheck probe.
+
+## 2026-12-07 ADR-005: Optional IPv6-only proxy egress
+
+- **Context:** Tailnet peers need both WARP address families through the exit node, but proxy clients on port 7890 must be forced onto IPv6. Sites without IPv6 should fail.
+- **Decision:** Add `MIHOMO_IP_VERSION` with values `ipv6` (default) and `dual`. The `ipv6` value writes a named `direct` outbound with `ip-version: ipv6`. Tailscale forwarding, firewall rules, and WARP enrollment stay unchanged.
+- **Consequences:** Proxy clients always see a Cloudflare IPv6 source when the switch is `ipv6`. IPv4-only destinations fail. Setting `dual` restores the previous proxy behavior without a rebuild of Tailscale.
+- **Rollback:** Set `MIHOMO_IP_VERSION=dual` and recreate the container.

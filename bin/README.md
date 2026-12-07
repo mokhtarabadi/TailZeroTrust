@@ -12,5 +12,5 @@ Shell entrypoint and healthcheck for the TailZeroTrust container. The image is b
 ## Key Risks & Invariants
 
 - Must run under `set -eu` (entrypoint and healthcheck); `pipefail` stays deferred because `/bin/sh` is POSIX (see DECISIONS). Firewall rules must be idempotent on re-runs.
-- Healthcheck is the container's liveness gate; a failing probe restarts the container. It probes TCP 7890 through mihomo over IPv4 and IPv6 and requires `warp=on` in both Cloudflare traces.
+- Healthcheck is the container's liveness gate. In `ipv6` mode it requires an IPv6 `warp=on` trace and a failed connection to an IPv4 literal. In `dual` mode it requires `warp=on` through both proxy listen families.
 - Do not break the WARP firewall exceptions (0x80000 mark) or tailnet routing. Consumer WARP is pinned to WireGuard; Zero Trust and connector mode keep the protocol from MDM.

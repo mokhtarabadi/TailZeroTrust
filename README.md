@@ -69,8 +69,8 @@ Run `docker compose build` on any clean host. The Dockerfile starts from `ubuntu
 
 ## How It Works
 
-WARP routes egress through CloudflareWARP interface with firewall guard; consumer mode is pinned to WireGuard. Patched Tailscale keeps tailnet routes and ignores CloudflareWARP interface. Forwarded tailnet packets leave only through WARP and drop when WARP is down. mihomo runs in container network namespace so proxy egress uses WARP over both IPv4 and IPv6. The healthcheck requires `warp=on` on traces through port 7890 in both families, so a broken proxy egress fails the container.
+WARP routes egress through CloudflareWARP interface with firewall guard; consumer mode is pinned to WireGuard. Patched Tailscale keeps tailnet routes and ignores CloudflareWARP interface. Forwarded tailnet packets leave only through WARP and drop when WARP is down. mihomo runs in the container network namespace. `MIHOMO_IP_VERSION=ipv6` forces port 7890 onto IPv6, so IPv4-only sites fail. `dual` restores both families. Tailscale exit-node forwarding still carries both WARP address families.
 
 ## Advanced Settings
 
-See .env.example for full keys. Key vars are TS_AUTHKEY and TS_HOSTNAME and TS_PORT and WARP_ORGANIZATION and WARP_AUTH_CLIENT_ID and WARP_AUTH_CLIENT_SECRET and WARP_CONNECTOR_TOKEN and WARP_PROTOCOL and TG_EXPOSE_HOST and TG_NAMESERVERS.
+See .env.example for full keys. Key vars are TS_AUTHKEY, TS_HOSTNAME, TS_PORT, WARP_ORGANIZATION, WARP_AUTH_CLIENT_ID, WARP_AUTH_CLIENT_SECRET, WARP_CONNECTOR_TOKEN, WARP_PROTOCOL, TG_EXPOSE_HOST, TG_NAMESERVERS, and MIHOMO_IP_VERSION.

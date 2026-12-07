@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- 2026-12-07 proxy family switch: `MIHOMO_IP_VERSION=ipv6` forces port 7890 onto a named DIRECT outbound with `ip-version: ipv6`. `dual` restores both families. Tailscale exit-node forwarding is unchanged. Default is `ipv6`.
 - Self-contained local Docker build: Dockerfile now builds from local `tailzerotrust-base:local` with mihomo overlay; `docker-compose.yml` uses `tailzerotrust-mihomo:local` and `pull_policy: build`.
 - Compose hardened to host bind mounts (`./state`, `./warp`) with gitignored runtime data and `env_file: .env`; added comprehensive `.env.example`.
 - Project cleanup: restored proper `.gitignore`, updated README/tailscale-patches docs, removed upstream remote/image references from active files.

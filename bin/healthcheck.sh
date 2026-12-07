@@ -69,11 +69,34 @@ if ! curl -fsS http://127.0.0.1:9090/ >/dev/null 2>&1; then
   exit 1
 fi
 
-# Check the mixed proxy port and that its egress really uses WARP
-if ! curl -fsS -x "http://127.0.0.1:7890" --max-time 10 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on$'; then
+# Check the mixed proxy port and that its egress really uses WARP.
+# ipv6 mode must return an IPv6 trace address and must not open an IPv4 literal.
+MIHOMO_IP_VERSION="${MIHOMO_IP_VERSION:-ipv6}"
+TRACE="$(curl -fsS -x "http://127.0.0.1:7890" --max-time 10 https://www.cloudflare.com/cdn-cgi/trace)" || {
   echo "mihomo proxy on 7890 is not egressing through WARP"
   rm -f "${HEALTHY_EPOCH_PATH}"
   exit 1
+}
+if ! printf '%s\n' "$TRACE" | grep -q '^warp=on$'; then
+  echo "mihomo proxy on 7890 is not egressing through WARP"
+  rm -f "${HEALTHY_EPOCH_PATH}"
+  exit 1
+fi
+if [ "$MIHOMO_IP_VERSION" = "ipv6" ]; then
+  if ! printf '%s\n' "$TRACE" | grep -q '^ip=.*:'; then
+    echo "forced IPv6 proxy did not return an IPv6 egress address"
+    rm -f "${HEALTHY_EPOCH_PATH}"
+    exit 1
+  fi
+  # 502/000 means the proxy failed the IPv4 dial. 2xx/3xx means the site opened.
+  IPV4_CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -x "http://127.0.0.1:7890" http://1.1.1.1 || echo 000)"
+  case "$IPV4_CODE" in
+    2*|3*)
+      echo "IPv4 destination opened through forced-IPv6 proxy (code ${IPV4_CODE})"
+      rm -f "${HEALTHY_EPOCH_PATH}"
+      exit 1
+      ;;
+  esac
 fi
 
 # Check the same mixed proxy over IPv6

@@ -3,8 +3,9 @@
 # allow-lan plus bind '*' is required for the Docker 7890 port mapping; the
 # container firewall restricts 7890 to the host and the only consumer is the
 # local host. No upstream proxies are defined: egress is DIRECT through WARP
-# over both IPv4 and IPv6, using the container's IPv6-enabled bridge and WARP
-# tunnel. The healthcheck probes both families through the mixed port.
+# The entrypoint copies this dual-stack baseline when MIHOMO_IP_VERSION=dual.
+# MIHOMO_IP_VERSION=ipv6 replaces it at runtime with a named DIRECT outbound
+# whose ip-version is ipv6. Tailscale exit-node forwarding is unchanged.
 mixed-port: 7890
 allow-lan: true
 bind-address: '*'
