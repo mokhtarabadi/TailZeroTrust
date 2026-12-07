@@ -6,7 +6,7 @@ Shell entrypoint and healthcheck for the TailZeroTrust container. The image is b
 
 ## Files
 
-- `entrypoint.sh` — main container entrypoint: dbus and warp-svc startup, WARP enrollment and protocol selection, mihomo proxy startup, TailGuard firewall (iptables/ip6tables/nftables), Tailscale daemon launch.
+- `entrypoint.sh` — main container entrypoint: dbus and warp-svc startup, WARP enrollment and protocol selection, optional usque proxy with `USQUE_IP_VERSION` family selection, mihomo proxy startup, TailGuard firewall (iptables/ip6tables/nftables), Tailscale daemon launch.
 - `healthcheck.sh` — Docker healthcheck: firewall chain enforcement, WARP/mihomo/proxy-trace/Tailscale probes, delayed-script runner. This script is copied into the image and declared as its HEALTHCHECK.
 
 ## Key Risks & Invariants

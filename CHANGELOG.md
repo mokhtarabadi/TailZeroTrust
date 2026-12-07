@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- 2026-12-07 dual-stack proxies: `MIHOMO_IP_VERSION=dual` and `USQUE_IP_VERSION=dual` are now the defaults. The usque proxy can be set to `ipv4` or `ipv6` with `-S` or `-F`. Its MASQUE endpoint is pinned to the main routing table so IPv4 egress works.
+- 2026-12-07 optional usque proxy: `USQUE_ENABLE=1` registers a separate WARP identity and serves an HTTP proxy on port 8086. Started with `--local-dns --system-dns` and `--http2`. Its MASQUE endpoint is routed through the physical gateway so it does not nest inside `warp-svc`. Returns IPv6 egress by design. Default is off.
 - 2026-12-07 proxy family switch: `MIHOMO_IP_VERSION=ipv6` forces port 7890 onto a named DIRECT outbound with `ip-version: ipv6`. `dual` restores both families. Tailscale exit-node forwarding is unchanged. Default is `ipv6`.
 - Self-contained local Docker build: Dockerfile now builds from local `tailzerotrust-base:local` with mihomo overlay; `docker-compose.yml` uses `tailzerotrust-mihomo:local` and `pull_policy: build`.
 - Compose hardened to host bind mounts (`./state`, `./warp`) with gitignored runtime data and `env_file: .env`; added comprehensive `.env.example`.

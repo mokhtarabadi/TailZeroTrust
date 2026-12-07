@@ -14,7 +14,11 @@ services:
       - WARP_ORGANIZATION=${WARP_ORGANIZATION:-}
       - WARP_AUTH_CLIENT_ID=${WARP_AUTH_CLIENT_ID:-}
       - WARP_AUTH_CLIENT_SECRET=${WARP_AUTH_CLIENT_SECRET:-}
-      - MIHOMO_IP_VERSION=${MIHOMO_IP_VERSION:-ipv6}
+      - MIHOMO_IP_VERSION=${MIHOMO_IP_VERSION:-dual}
+      - USQUE_ENABLE=${USQUE_ENABLE:-0}
+      - USQUE_PORT=${USQUE_PORT:-8086}
+      - USQUE_MODE=${USQUE_MODE:-http-proxy}
+      - USQUE_IP_VERSION=${USQUE_IP_VERSION:-dual}
     cap_add:
       - NET_ADMIN
     devices:
@@ -25,10 +29,12 @@ services:
       net.ipv6.conf.all.forwarding: "1"
     ports:
       - "7890:7890/tcp"
+      - "${USQUE_PORT:-8086}:${USQUE_PORT:-8086}/tcp"
       - "41642:41641/udp"
     volumes:
       - ./state:/tailzerotrust/state
       - ./warp:/var/lib/cloudflare-warp
+      - ./usque:/var/lib/usque
     networks:
       - ip6net
     restart: unless-stopped

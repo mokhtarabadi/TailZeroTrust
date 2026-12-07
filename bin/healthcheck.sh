@@ -30,8 +30,37 @@ update_warp_firewall() {
   nft "insert rule inet cloudflare-warp input ct state established,related accept comment \"tailzerotrust\""
 }
 
+# usque opens its own MASQUE session to a different Cloudflare endpoint.
+# The WARP output policy drops that traffic unless an exception is present.
+update_usque_firewall() {
+  [ "${USQUE_ENABLE:-0}" = "1" ] || return 0
+  [ -s /var/lib/usque/config.json ] || return 0
+  nft list table inet cloudflare-warp >/dev/null 2>&1 || return 0
+  if nft list chain inet cloudflare-warp output 2>/dev/null | grep -q usque-masque; then
+    return 0
+  fi
+  echo "Allowing usque MASQUE endpoints through the WARP firewall"
+  jq -r 'to_entries[] | select(.key | test("endpoint_.*[46]$")) | .value | strings' /var/lib/usque/config.json |
+    while read -r endpoint; do
+      case "$endpoint" in
+        *.*.*.*)
+          nft insert rule inet cloudflare-warp output ip daddr "$endpoint" tcp dport 443 accept comment \"usque-masque\"
+          nft insert rule inet cloudflare-warp output ip daddr "$endpoint" udp dport 443 accept comment \"usque-masque\"
+          ;;
+        *:*)
+          nft insert rule inet cloudflare-warp output ip6 daddr "$endpoint" tcp dport 443 accept comment \"usque-masque\"
+          nft insert rule inet cloudflare-warp output ip6 daddr "$endpoint" udp dport 443 accept comment \"usque-masque\"
+          ;;
+      esac
+    done
+}
+
 if [ "${1:-}" = "warp-firewall" ]; then
   update_warp_firewall
+  exit 0
+fi
+if [ "${1:-}" = "usque-firewall" ]; then
+  update_usque_firewall
   exit 0
 fi
 
@@ -47,6 +76,7 @@ update_firewall() {
 }
 
 update_warp_firewall
+update_usque_firewall
 
 iptables="iptables" CHAIN="INPUT" chain="input" update_firewall
 iptables="iptables" CHAIN="FORWARD" chain="forward" update_firewall
@@ -82,6 +112,13 @@ if ! printf '%s\n' "$TRACE" | grep -q '^warp=on$'; then
   rm -f "${HEALTHY_EPOCH_PATH}"
   exit 1
 fi
+if [ "$MIHOMO_IP_VERSION" = "dual" ]; then
+  if ! curl -k -fsS -x "http://127.0.0.1:7890" --max-time 10 https://1.1.1.1/cdn-cgi/trace | grep -q '^warp=on$'; then
+    echo "mihomo IPv4 egress is not available in dual mode"
+    rm -f "${HEALTHY_EPOCH_PATH}"
+    exit 1
+  fi
+fi
 if [ "$MIHOMO_IP_VERSION" = "ipv6" ]; then
   if ! printf '%s\n' "$TRACE" | grep -q '^ip=.*:'; then
     echo "forced IPv6 proxy did not return an IPv6 egress address"
@@ -104,6 +141,29 @@ if ! curl -6 -fsS -x "http://[::1]:7890" --max-time 10 https://www.cloudflare.co
   echo "mihomo IPv6 proxy on 7890 is not egressing through WARP"
   rm -f "${HEALTHY_EPOCH_PATH}"
   exit 1
+fi
+
+# Optional separate usque proxy. It must show its own WARP egress when enabled.
+if [ "${USQUE_ENABLE:-0}" = "1" ]; then
+  USQUE_PORT="${USQUE_PORT:-8086}"
+  USQUE_IP_VERSION="${USQUE_IP_VERSION:-dual}"
+  USQUE_V6=$(getent ahostsv6 www.cloudflare.com | awk '{print $1; exit}')
+  if [ "$USQUE_IP_VERSION" = "dual" ] || [ "$USQUE_IP_VERSION" = "ipv4" ]; then
+    if ! curl -k -fsS -x "http://127.0.0.1:${USQUE_PORT}" --max-time 15 https://1.1.1.1/cdn-cgi/trace | grep -q '^warp=on$'; then
+      echo "usque proxy on ${USQUE_PORT} has no IPv4 WARP egress"
+      rm -f "${HEALTHY_EPOCH_PATH}"
+      exit 1
+    fi
+  fi
+  if [ "$USQUE_IP_VERSION" = "dual" ] || [ "$USQUE_IP_VERSION" = "ipv6" ]; then
+    if [ -n "$USQUE_V6" ]; then
+      if ! curl -fsS --resolve "www.cloudflare.com:443:${USQUE_V6}" -x "http://127.0.0.1:${USQUE_PORT}" --max-time 15 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on$'; then
+        echo "usque proxy on ${USQUE_PORT} has no IPv6 WARP egress"
+        rm -f "${HEALTHY_EPOCH_PATH}"
+        exit 1
+      fi
+    fi
+  fi
 fi
 
 # Check Tailscale health using the health check endpoint

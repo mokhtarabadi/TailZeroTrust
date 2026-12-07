@@ -47,7 +47,7 @@ These directories contain runtime data and should remain gitignored. Project fil
 
 ## Ports
 
-Port 7890 TCP on host maps to mihomo mixed proxy. Port 41642 UDP on host maps to Tailscale 41641 UDP in container.
+Port 7890 TCP on host maps to mihomo mixed proxy. Port 8086 TCP maps to the optional usque HTTP proxy when `USQUE_ENABLE=1`. Port 41642 UDP on host maps to Tailscale 41641 UDP in container.
 
 | Port | Protocol | Purpose |
 |---|---|---|
@@ -69,8 +69,8 @@ Run `docker compose build` on any clean host. The Dockerfile starts from `ubuntu
 
 ## How It Works
 
-WARP routes egress through CloudflareWARP interface with firewall guard; consumer mode is pinned to WireGuard. Patched Tailscale keeps tailnet routes and ignores CloudflareWARP interface. Forwarded tailnet packets leave only through WARP and drop when WARP is down. mihomo runs in the container network namespace. `MIHOMO_IP_VERSION=ipv6` forces port 7890 onto IPv6, so IPv4-only sites fail. `dual` restores both families. Tailscale exit-node forwarding still carries both WARP address families.
+WARP routes egress through CloudflareWARP interface with firewall guard; consumer mode is pinned to WireGuard. Patched Tailscale keeps tailnet routes and ignores CloudflareWARP interface. Forwarded tailnet packets leave only through WARP and drop when WARP is down. mihomo runs in the container network namespace. `MIHOMO_IP_VERSION=dual` allows both IPv4 and IPv6 on port 7890. Set `ipv6` to force IPv6-only. The usque proxy on 8086 uses `USQUE_IP_VERSION` with `dual`, `ipv4`, or `ipv6`. Tailscale exit-node forwarding still carries both WARP address families.
 
 ## Advanced Settings
 
-See .env.example for full keys. Key vars are TS_AUTHKEY, TS_HOSTNAME, TS_PORT, WARP_ORGANIZATION, WARP_AUTH_CLIENT_ID, WARP_AUTH_CLIENT_SECRET, WARP_CONNECTOR_TOKEN, WARP_PROTOCOL, TG_EXPOSE_HOST, TG_NAMESERVERS, and MIHOMO_IP_VERSION.
+See .env.example for full keys. Key vars are TS_AUTHKEY, TS_HOSTNAME, TS_PORT, WARP_ORGANIZATION, WARP_AUTH_CLIENT_ID, WARP_AUTH_CLIENT_SECRET, WARP_CONNECTOR_TOKEN, WARP_PROTOCOL, TG_EXPOSE_HOST, TG_NAMESERVERS, MIHOMO_IP_VERSION, USQUE_ENABLE, USQUE_PORT, USQUE_MODE, and USQUE_IP_VERSION.

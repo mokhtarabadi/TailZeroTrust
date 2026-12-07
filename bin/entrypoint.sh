@@ -46,10 +46,89 @@ fi
 # https://tailscale.com/kb/1320/performance-best-practices#ethtool-configuration
 NETDEV=$(ip -o -4 route show default | cut -f 5 -d " ")
 [ -z "$NETDEV" ] && NETDEV=$(ip -o -6 route show default | cut -f 5 -d " ")
+PHYS_DEV="$NETDEV"
+PHYS_GW=$(ip -o -4 route show default | awk '{print $3; exit}')
+PHYS_GW6=$(ip -o -6 route show default | awk '{print $3; exit}')
 if [ -n "$NETDEV" ] && ethtool -k "$NETDEV" | grep -q rx-udp-gro-forwarding; then
   echo "Setting rx-udp-gro-forwarding on rx-gro-list off for device $NETDEV"
   ethtool -K "$NETDEV" rx-udp-gro-forwarding on rx-gro-list off || true
 fi
+
+# Optional separate WARP proxy. It has its own registration and never uses TUN.
+USQUE_ENABLE="${USQUE_ENABLE:-0}"
+USQUE_PORT="${USQUE_PORT:-8086}"
+USQUE_BIND="${USQUE_BIND:-0.0.0.0}"
+USQUE_MODE="${USQUE_MODE:-http-proxy}"
+USQUE_IP_VERSION="${USQUE_IP_VERSION:-dual}"
+USQUE_DIR=/var/lib/usque
+USQUE_CONFIG="${USQUE_DIR}/config.json"
+
+register_usque() {
+  [ "$USQUE_ENABLE" = "1" ] || return 0
+  if ! command -v usque >/dev/null 2>&1; then
+    echo "usque binary is missing; separate proxy will not start"
+    return 0
+  fi
+  case "$USQUE_MODE" in
+    http-proxy|socks) ;;
+    *)
+      echo "USQUE_MODE must be http-proxy or socks, got: ${USQUE_MODE}" >&2
+      return 0
+      ;;
+  esac
+  case "$USQUE_IP_VERSION" in
+    dual|ipv4|ipv6) ;;
+    *)
+      echo "USQUE_IP_VERSION must be dual, ipv4 or ipv6, got: ${USQUE_IP_VERSION}" >&2
+      return 0
+      ;;
+  esac
+  mkdir -p "$USQUE_DIR"
+  if [ -s "$USQUE_CONFIG" ]; then
+    echo "Using existing usque registration"
+    return 0
+  fi
+  echo "Registering a separate usque WARP identity"
+  usque -c "$USQUE_CONFIG" register --accept-tos || echo "usque registration failed; proxy will not start"
+}
+
+pin_usque_endpoints() {
+  [ -s "$USQUE_CONFIG" ] || return 0
+  [ -n "${PHYS_GW:-}" ] && [ -n "${PHYS_DEV:-}" ] || return 0
+  jq -r 'to_entries[] | select(.key | test("endpoint")) | .value | strings' "$USQUE_CONFIG" |
+    while read -r endpoint; do
+      case "$endpoint" in
+        *.*.*.*)
+          ip -4 route replace "${endpoint}/32" via "$PHYS_GW" dev "$PHYS_DEV"
+          # WARP's policy table would otherwise capture the MASQUE endpoint.
+          ip rule add to "${endpoint}/32" lookup main pref 5200 2>/dev/null || true
+          ;;
+        *:*)
+          ip -6 route replace "${endpoint}/128" via "${PHYS_GW6:-}" dev "$PHYS_DEV" 2>/dev/null || true
+          ip -6 rule add to "${endpoint}/128" lookup main pref 5200 2>/dev/null || true
+          ;;
+      esac
+    done
+}
+
+start_usque() {
+  [ "$USQUE_ENABLE" = "1" ] || return 0
+  [ -s "$USQUE_CONFIG" ] || return 0
+  pin_usque_endpoints
+  /tailzerotrust/healthcheck.sh usque-firewall || true
+  case "$USQUE_IP_VERSION" in
+    ipv4) USQUE_FAMILY_FLAGS="-S" ;;
+    ipv6) USQUE_FAMILY_FLAGS="-F" ;;
+    *) USQUE_FAMILY_FLAGS="" ;;
+  esac
+  echo "Starting separate usque ${USQUE_MODE} (${USQUE_IP_VERSION}) on ${USQUE_BIND}:${USQUE_PORT} (system DNS)"
+  # shellcheck disable=SC2086
+  usque -c "$USQUE_CONFIG" "$USQUE_MODE" --http2 --local-dns --system-dns \
+    $USQUE_FAMILY_FLAGS -b "$USQUE_BIND" -p "$USQUE_PORT" &
+}
+
+# Register before warp-svc takes the default route, so the API call stays direct.
+register_usque
 
 # Start the WARP daemon and connect it
 echo "******************************"
@@ -238,6 +317,9 @@ iptables -P INPUT DROP
 iptables -N tg-input
 # Allow mihomo mixed proxy through the container firewall
 iptables -I tg-input 1 -p tcp --dport 7890 -j ACCEPT
+if [ "$USQUE_ENABLE" = "1" ]; then
+  iptables -I tg-input 1 -p tcp --dport "$USQUE_PORT" -j ACCEPT
+fi
 if [ "${TG_EXPOSE_HOST:-0}" -eq 1 ]; then
   iptables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
   iptables -A tg-input -i "${TS_DEVICE}" -j ACCEPT
@@ -272,6 +354,9 @@ ip6tables -P INPUT DROP
 ip6tables -N tg-input
 # Allow mihomo mixed proxy through the container firewall
 ip6tables -I tg-input 1 -p tcp --dport 7890 -j ACCEPT
+if [ "$USQUE_ENABLE" = "1" ]; then
+  ip6tables -I tg-input 1 -p tcp --dport "$USQUE_PORT" -j ACCEPT
+fi
 if [ "${TG_EXPOSE_HOST:-0}" -eq 1 ]; then
   ip6tables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
   ip6tables -A tg-input -i "${TS_DEVICE}" -j ACCEPT
@@ -355,6 +440,8 @@ export TS_EXTRA_ARGS
 
 # Record the startup epoch to file for reference
 date +%s > "${STARTUP_EPOCH_PATH}"
+
+start_usque
 
 echo "Starting tailscaled with args: ${TS_TAILSCALED_EXTRA_ARGS}"
 echo "Starting tailscale with args: ${TS_EXTRA_ARGS}"
