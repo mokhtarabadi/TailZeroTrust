@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- 2026-12-07 optional WARP: `WARP_ENABLE=0` skips the official WARP client and forwards Tailscale exit-node traffic through Docker's own network with masquerading. Default is `1`.
 - 2026-12-07 dual-stack proxies: `MIHOMO_IP_VERSION=dual` and `USQUE_IP_VERSION=dual` are now the defaults. The usque proxy can be set to `ipv4` or `ipv6` with `-S` or `-F`. Its MASQUE endpoint is pinned to the main routing table so IPv4 egress works.
 - 2026-12-07 optional usque proxy: `USQUE_ENABLE=1` registers a separate WARP identity and serves an HTTP proxy on port 8086. Started with `--local-dns --system-dns` and `--http2`. Its MASQUE endpoint is routed through the physical gateway so it does not nest inside `warp-svc`. Returns IPv6 egress by design. Default is off.
 - 2026-12-07 proxy family switch: `MIHOMO_IP_VERSION=ipv6` forces port 7890 onto a named DIRECT outbound with `ip-version: ipv6`. `dual` restores both families. Tailscale exit-node forwarding is unchanged. Default is `ipv6`.
@@ -18,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 2026-12-06 governance audit (read-only first, then patched): added mandatory first-read and conventions routing to AGENTS.md, an explicit task-state and staging contract, UI/UX DESIGN.md enforcement note, native edit-tool guardrail, and the detected `.opencode/goal-gc.log` runtime path in AGENTS.md and .gitignore. Verified all other audit criteria, absent optional specs, no deprecated or Lite Mode markers, and no duplicate ignore rules.
 - 2026-12-06 IPv6 proxy support: mihomo now uses `ipv6: true` with DIRECT egress over both families; healthcheck probes the mixed port over IPv4 and IPv6 and requires `warp=on` in both traces.
 - 2026-12-06 local build overhaul: Dockerfile now starts from `ubuntu:24.04` and installs `cloudflare-warp` from the official apt repository, builds Tailscale v1.106.4 plus `containerboot` from source with the three container patches, and installs mihomo v1.19.34 with GitHub digest verification. Removed the upstream image, `bin/bootstrap-base.sh`, and the legacy `workflow_call` hook. Consumer WARP is pinned to WireGuard; the repo healthcheck is copied into the image and enforces a `warp=on` proxy trace on port 7890.
+
+### Removed
+- 2026-12-07 extra proxy stacks: removed mihomo and the separate usque WARP proxy from image, entrypoint, healthcheck, compose, environment and workflows. Deleted `mihomo-config.yaml` and the mihomo release-tracking workflow. The image, container and default Tailscale hostname no longer carry the `mihomo` suffix. Only official WARP and Tailscale remain.
 
 ### Fixed
 - Hotfix Task 05 QA: base provenance documented, compose tolerates missing .env with safe defaults, ownership evidence recorded, README ports and identity restored.

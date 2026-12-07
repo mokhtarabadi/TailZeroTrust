@@ -10,8 +10,8 @@
 
 # Runtime data (host bind mounts; data is root-owned)
 state/
+!state/.gitignore
 warp/
-usque/
 
 # Project runtime/session artifacts
 tasks/.sessions/

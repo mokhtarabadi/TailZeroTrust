@@ -52,3 +52,17 @@
 - **Decision:** Default `MIHOMO_IP_VERSION=dual` and `USQUE_IP_VERSION=dual`. `USQUE_IP_VERSION` maps to usque's `-S` (IPv4 only) and `-F` (IPv6 only) flags, with no family flags for `dual`. Pin the MASQUE endpoint into the main routing table so WARP policy routing does not capture it.
 - **Consequences:** Proxy clients reach IPv4 and IPv6 destinations. IPv4-only sites work again. Healthcheck probes both families for usque in dual mode.
 - **Rollback:** Set both switches to `ipv6` and recreate the container.
+
+## 2026-12-07 ADR-008: Remove extra proxy stacks
+
+- **Context:** The Manager requested only the official Cloudflare WARP client and Tailscale. The separately built mihomo proxy and the second WARP usque proxy were no longer wanted.
+- **Decision:** Remove both from Dockerfile, entrypoint, healthcheck, compose, environment, workflows and living-folder docs. Delete `mihomo-config.yaml` and the mihomo release-tracking workflow. Rename the image, container and default Tailscale hostname to drop the `mihomo` suffix.
+- **Consequences:** The container publishes only Tailscale UDP 41642 and has no local HTTP/SOCKS proxy. Healthcheck no longer depends on proxy traces. Tailscale exit-node forwarding through official WARP is unchanged.
+- **Rollback:** Restore the previous Dockerfile, compose, entrypoint and healthcheck from git history and rebuild the proxy-enabled image.
+
+## 2026-12-07 ADR-009: Optional WARP client
+
+- **Context:** Some deployments want a Tailscale exit node without Cloudflare WARP. The previous entrypoint always started `warp-svc` and required a WARP connection.
+- **Decision:** Add `WARP_ENABLE` with default `1`. When `0`, skip WARP daemon, enrollment and protocol setup; do not install WARP-specific firewall rules; allow and masquerade `tailscale0` to Docker's default-route interface; skip the WARP healthcheck probe.
+- **Consequences:** Tailscale peers keep exit-node access with Docker's public IP when WARP is disabled. No WARP failure can block startup. WARP-enabled behavior is unchanged.
+- **Rollback:** Set `WARP_ENABLE=1` and recreate the container.

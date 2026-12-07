@@ -12,6 +12,7 @@ WARP_FORWARD_MARK="0x1000000/0xff000000"
 # Interface created by the WARP daemon, not configurable
 WARP_DEVICE="CloudflareWARP"
 WARP_DIR="/var/lib/cloudflare-warp"
+WARP_ENABLE="${WARP_ENABLE:-1}"
 
 warp() { warp-cli --accept-tos "$@"; }
 
@@ -46,179 +47,108 @@ fi
 # https://tailscale.com/kb/1320/performance-best-practices#ethtool-configuration
 NETDEV=$(ip -o -4 route show default | cut -f 5 -d " ")
 [ -z "$NETDEV" ] && NETDEV=$(ip -o -6 route show default | cut -f 5 -d " ")
-PHYS_DEV="$NETDEV"
-PHYS_GW=$(ip -o -4 route show default | awk '{print $3; exit}')
-PHYS_GW6=$(ip -o -6 route show default | awk '{print $3; exit}')
 if [ -n "$NETDEV" ] && ethtool -k "$NETDEV" | grep -q rx-udp-gro-forwarding; then
   echo "Setting rx-udp-gro-forwarding on rx-gro-list off for device $NETDEV"
   ethtool -K "$NETDEV" rx-udp-gro-forwarding on rx-gro-list off || true
 fi
 
-# Optional separate WARP proxy. It has its own registration and never uses TUN.
-USQUE_ENABLE="${USQUE_ENABLE:-0}"
-USQUE_PORT="${USQUE_PORT:-8086}"
-USQUE_BIND="${USQUE_BIND:-0.0.0.0}"
-USQUE_MODE="${USQUE_MODE:-http-proxy}"
-USQUE_IP_VERSION="${USQUE_IP_VERSION:-dual}"
-USQUE_DIR=/var/lib/usque
-USQUE_CONFIG="${USQUE_DIR}/config.json"
+# Start the WARP daemon and connect it. With WARP_ENABLE=0 the container
+# keeps Tailscale only and forwards exit-node traffic to Docker's network.
+if [ "$WARP_ENABLE" = "1" ]; then
+  echo "******************************"
+  echo "** Start Cloudflare WARP    **"
+  echo "******************************"
 
-register_usque() {
-  [ "$USQUE_ENABLE" = "1" ] || return 0
-  if ! command -v usque >/dev/null 2>&1; then
-    echo "usque binary is missing; separate proxy will not start"
-    return 0
+  mkdir -p "${WARP_DIR}"
+  if [ -n "${WARP_ORGANIZATION:-}" ]; then
+    # Zero Trust enrollment happens on its own from the MDM file
+    echo "Enrolling to Zero Trust organization: ${WARP_ORGANIZATION:-}"
+    {
+      echo "<dict>"
+      echo "  <key>organization</key><string>${WARP_ORGANIZATION:-}</string>"
+      if [ -n "${WARP_AUTH_CLIENT_ID:-}" ]; then
+        echo "  <key>auth_client_id</key><string>${WARP_AUTH_CLIENT_ID:-}</string>"
+        echo "  <key>auth_client_secret</key><string>${WARP_AUTH_CLIENT_SECRET:-}</string>"
+      fi
+      if [ -n "${WARP_PROTOCOL:-}" ]; then
+        echo "  <key>warp_tunnel_protocol</key><string>${WARP_PROTOCOL:-}</string>"
+      fi
+      echo "  <key>service_mode</key><string>warp</string>"
+      echo "  <key>auto_connect</key><integer>1</integer>"
+      echo "  <key>onboarding</key><false/>"
+      echo "</dict>"
+    } > "${WARP_DIR}/mdm.xml"
+    chmod 600 "${WARP_DIR}/mdm.xml"
+  else
+    rm -f "${WARP_DIR}/mdm.xml"
   fi
-  case "$USQUE_MODE" in
-    http-proxy|socks) ;;
-    *)
-      echo "USQUE_MODE must be http-proxy or socks, got: ${USQUE_MODE}" >&2
-      return 0
-      ;;
-  esac
-  case "$USQUE_IP_VERSION" in
-    dual|ipv4|ipv6) ;;
-    *)
-      echo "USQUE_IP_VERSION must be dual, ipv4 or ipv6, got: ${USQUE_IP_VERSION}" >&2
-      return 0
-      ;;
-  esac
-  mkdir -p "$USQUE_DIR"
-  if [ -s "$USQUE_CONFIG" ]; then
-    echo "Using existing usque registration"
-    return 0
+
+  mkdir -p /run/dbus
+  if pidof dbus-daemon; then
+    echo "dbus-daemon already running"
+  else
+    rm -f /run/dbus/pid
+    dbus-daemon --system
   fi
-  echo "Registering a separate usque WARP identity"
-  usque -c "$USQUE_CONFIG" register --accept-tos || echo "usque registration failed; proxy will not start"
-}
 
-pin_usque_endpoints() {
-  [ -s "$USQUE_CONFIG" ] || return 0
-  [ -n "${PHYS_GW:-}" ] && [ -n "${PHYS_DEV:-}" ] || return 0
-  jq -r 'to_entries[] | select(.key | test("endpoint")) | .value | strings' "$USQUE_CONFIG" |
-    while read -r endpoint; do
-      case "$endpoint" in
-        *.*.*.*)
-          ip -4 route replace "${endpoint}/32" via "$PHYS_GW" dev "$PHYS_DEV"
-          # WARP's policy table would otherwise capture the MASQUE endpoint.
-          ip rule add to "${endpoint}/32" lookup main pref 5200 2>/dev/null || true
-          ;;
-        *:*)
-          ip -6 route replace "${endpoint}/128" via "${PHYS_GW6:-}" dev "$PHYS_DEV" 2>/dev/null || true
-          ip -6 rule add to "${endpoint}/128" lookup main pref 5200 2>/dev/null || true
-          ;;
-      esac
-    done
-}
+  if pidof warp-svc; then
+    echo "warp-svc already running"
+    WARP_PID="$(pidof warp-svc | cut -f 1 -d " ")"
+  else
+    warp-svc &
+    WARP_PID=$!
+  fi
 
-start_usque() {
-  [ "$USQUE_ENABLE" = "1" ] || return 0
-  [ -s "$USQUE_CONFIG" ] || return 0
-  pin_usque_endpoints
-  /tailzerotrust/healthcheck.sh usque-firewall || true
-  case "$USQUE_IP_VERSION" in
-    ipv4) USQUE_FAMILY_FLAGS="-S" ;;
-    ipv6) USQUE_FAMILY_FLAGS="-F" ;;
-    *) USQUE_FAMILY_FLAGS="" ;;
-  esac
-  echo "Starting separate usque ${USQUE_MODE} (${USQUE_IP_VERSION}) on ${USQUE_BIND}:${USQUE_PORT} (system DNS)"
-  # shellcheck disable=SC2086
-  usque -c "$USQUE_CONFIG" "$USQUE_MODE" --http2 --local-dns --system-dns \
-    $USQUE_FAMILY_FLAGS -b "$USQUE_BIND" -p "$USQUE_PORT" &
-}
-
-# Register before warp-svc takes the default route, so the API call stays direct.
-register_usque
-
-# Start the WARP daemon and connect it
-echo "******************************"
-echo "** Start Cloudflare WARP    **"
-echo "******************************"
-
-mkdir -p "${WARP_DIR}"
-if [ -n "${WARP_ORGANIZATION:-}" ]; then
-  # Zero Trust enrollment happens on its own from the MDM file
-  echo "Enrolling to Zero Trust organization: ${WARP_ORGANIZATION:-}"
-  {
-    echo "<dict>"
-    echo "  <key>organization</key><string>${WARP_ORGANIZATION:-}</string>"
-    if [ -n "${WARP_AUTH_CLIENT_ID:-}" ]; then
-      echo "  <key>auth_client_id</key><string>${WARP_AUTH_CLIENT_ID:-}</string>"
-      echo "  <key>auth_client_secret</key><string>${WARP_AUTH_CLIENT_SECRET:-}</string>"
+  i=0
+  until warp status >/dev/null 2>&1; do
+    if ! kill -0 "$WARP_PID" 2>/dev/null || [ "$i" -ge 30 ]; then
+      echo "WARP daemon failed to start, exiting"
+      exit 1
     fi
-    if [ -n "${WARP_PROTOCOL:-}" ]; then
-      echo "  <key>warp_tunnel_protocol</key><string>${WARP_PROTOCOL:-}</string>"
+    sleep 1
+    i=$((i + 1))
+  done
+
+  if [ -n "${WARP_CONNECTOR_TOKEN:-}" ]; then
+    echo "Registering as a WARP Connector"
+    warp registration show >/dev/null 2>&1 || warp connector new "${WARP_CONNECTOR_TOKEN:-}"
+  elif [ -z "${WARP_ORGANIZATION:-}" ]; then
+    echo "Registering to consumer WARP"
+    warp registration show >/dev/null 2>&1 || warp registration new
+    if [ -n "${WARP_LICENSE_KEY:-}" ]; then
+      warp registration license "${WARP_LICENSE_KEY:-}"
     fi
-    echo "  <key>service_mode</key><string>warp</string>"
-    echo "  <key>auto_connect</key><integer>1</integer>"
-    echo "  <key>onboarding</key><false/>"
-    echo "</dict>"
-  } > "${WARP_DIR}/mdm.xml"
-  chmod 600 "${WARP_DIR}/mdm.xml"
+    warp mode warp
+  fi
+
+  # Consumer WARP defaults to MASQUE. Pin WireGuard so the CloudflareWARP
+  # interface and the firewall rules keep their expected shape. Zero Trust
+  # enrollment and connector mode keep their protocol from MDM.
+  if [ -z "${WARP_ORGANIZATION:-}" ] && [ -z "${WARP_CONNECTOR_TOKEN:-}" ]; then
+    echo "Setting WARP tunnel protocol to WireGuard"
+    warp tunnel protocol set WireGuard
+  fi
+
+  warp connect >/dev/null 2>&1 || true
+
+  echo "Waiting for WARP to connect (timeout ${WARP_CONNECT_TIMEOUT:-120}s)"
+  i=0
+  until warp status 2>/dev/null | grep -qw Connected; do
+    if ! kill -0 "$WARP_PID" 2>/dev/null || [ "$i" -ge "${WARP_CONNECT_TIMEOUT:-120}" ]; then
+      echo "WARP failed to connect, exiting"
+      warp status || true
+      exit 1
+    fi
+    sleep 2
+    i=$((i + 2))
+  done
+  warp status
 else
+  echo "******************************"
+  echo "** WARP disabled by env      **"
+  echo "******************************"
   rm -f "${WARP_DIR}/mdm.xml"
 fi
-
-mkdir -p /run/dbus
-if pidof dbus-daemon; then
-  echo "dbus-daemon already running"
-else
-  rm -f /run/dbus/pid
-  dbus-daemon --system
-fi
-
-if pidof warp-svc; then
-  echo "warp-svc already running"
-  WARP_PID="$(pidof warp-svc | cut -f 1 -d " ")"
-else
-  warp-svc &
-  WARP_PID=$!
-fi
-
-i=0
-until warp status >/dev/null 2>&1; do
-  if ! kill -0 "$WARP_PID" 2>/dev/null || [ "$i" -ge 30 ]; then
-    echo "WARP daemon failed to start, exiting"
-    exit 1
-  fi
-  sleep 1
-  i=$((i + 1))
-done
-
-if [ -n "${WARP_CONNECTOR_TOKEN:-}" ]; then
-  echo "Registering as a WARP Connector"
-  warp registration show >/dev/null 2>&1 || warp connector new "${WARP_CONNECTOR_TOKEN:-}"
-elif [ -z "${WARP_ORGANIZATION:-}" ]; then
-  echo "Registering to consumer WARP"
-  warp registration show >/dev/null 2>&1 || warp registration new
-  if [ -n "${WARP_LICENSE_KEY:-}" ]; then
-    warp registration license "${WARP_LICENSE_KEY:-}"
-  fi
-  warp mode warp
-fi
-
-# Consumer WARP defaults to MASQUE. Pin WireGuard so the CloudflareWARP
-# interface and the firewall rules keep their expected shape. Zero Trust
-# enrollment and connector mode keep their protocol from MDM.
-if [ -z "${WARP_ORGANIZATION:-}" ] && [ -z "${WARP_CONNECTOR_TOKEN:-}" ]; then
-  echo "Setting WARP tunnel protocol to WireGuard"
-  warp tunnel protocol set WireGuard
-fi
-
-warp connect >/dev/null 2>&1 || true
-
-echo "Waiting for WARP to connect (timeout ${WARP_CONNECT_TIMEOUT:-120}s)"
-i=0
-until warp status 2>/dev/null | grep -qw Connected; do
-  if ! kill -0 "$WARP_PID" 2>/dev/null || [ "$i" -ge "${WARP_CONNECT_TIMEOUT:-120}" ]; then
-    echo "WARP failed to connect, exiting"
-    warp status || true
-    exit 1
-  fi
-  sleep 2
-  i=$((i + 2))
-done
-warp status
 
 # Docker's embedded resolver answers from the host outside the tunnel, use the
 # fallback nameservers instead unless WARP has set up its own
@@ -235,71 +165,12 @@ if grep -q '^nameserver 127\.0\.0\.11' /etc/resolv.conf; then
   rm -f /etc/resolv.conf.new
 fi
 
-# Start mihomo mixed proxy (traffic egresses via WARP tunnel)
-echo "******************************"
-echo "** Start mihomo proxy        **"
-echo "******************************"
-
-mkdir -p /tailzerotrust/mihomo-data
-# MIHOMO_IP_VERSION selects proxy egress only. dual keeps both families.
-# ipv6 forces every proxied destination onto IPv6; IPv4-only sites fail.
-# Tailscale exit-node forwarding is not affected.
-MIHOMO_IP_VERSION="${MIHOMO_IP_VERSION:-ipv6}"
-case "$MIHOMO_IP_VERSION" in
-  dual|ipv6) ;;
-  *)
-    echo "MIHOMO_IP_VERSION must be dual or ipv6, got: ${MIHOMO_IP_VERSION}" >&2
-    exit 1
-    ;;
-esac
-if [ "$MIHOMO_IP_VERSION" = "ipv6" ]; then
-  cat > /tailzerotrust/mihomo-data/config.yaml <<'EOF'
-mixed-port: 7890
-allow-lan: true
-bind-address: '*'
-mode: rule
-log-level: info
-ipv6: true
-external-controller: 127.0.0.1:9090
-proxies:
-  - name: direct-ipv6
-    type: direct
-    udp: true
-    ip-version: ipv6
-proxy-groups: []
-rules:
-  - MATCH,direct-ipv6
-EOF
-  echo "mihomo proxy egress forced to IPv6"
-else
-  cp /tailzerotrust/mihomo-config.yaml /tailzerotrust/mihomo-data/config.yaml
-  echo "mihomo proxy egress is dual-stack"
-fi
-
-/usr/local/bin/mihomo -d /tailzerotrust/mihomo-data &
-MIHOMO_PID=$!
-
-i=0
-until curl -fsS http://127.0.0.1:9090/ >/dev/null 2>&1; do
-  if ! kill -0 "$MIHOMO_PID" 2>/dev/null || [ "$i" -ge 10 ]; then
-    echo "mihomo failed to start, continuing without proxy"
-    break
-  fi
-  sleep 1
-  i=$((i + 1))
-done
-
-if kill -0 "$MIHOMO_PID" 2>/dev/null; then
-  echo "mihomo started (PID $MIHOMO_PID), mixed-port 7890, LAN listen enabled"
-else
-  echo "WARNING: mihomo did not start"
-fi
-
-
-
 # Find the fwmark WARP uses for its own packets, like wg-quick it routes
-# everything else through its own table
-WARP_FWMARK=$(ip -4 rule show | sed -n 's/.*not from all fwmark \(0x[0-9a-f]*\).*/\1/p' | head -n 1)
+# everything else through its own table. Empty when WARP is disabled.
+WARP_FWMARK=""
+if [ "$WARP_ENABLE" = "1" ]; then
+  WARP_FWMARK=$(ip -4 rule show | sed -n 's/.*not from all fwmark \(0x[0-9a-f]*\).*/\1/p' | head -n 1)
+fi
 
 echo "******************************"
 echo "** Setup TailGuard firewall **"
@@ -315,13 +186,10 @@ iptables -P INPUT DROP
 
 # Create a chain for TailGuard input, dropping incoming connections
 iptables -N tg-input
-# Allow mihomo mixed proxy through the container firewall
-iptables -I tg-input 1 -p tcp --dport 7890 -j ACCEPT
-if [ "$USQUE_ENABLE" = "1" ]; then
-  iptables -I tg-input 1 -p tcp --dport "$USQUE_PORT" -j ACCEPT
-fi
 if [ "${TG_EXPOSE_HOST:-0}" -eq 1 ]; then
-  iptables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
+  if [ "$WARP_ENABLE" = "1" ]; then
+    iptables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
+  fi
   iptables -A tg-input -i "${TS_DEVICE}" -j ACCEPT
 else
   # This is only for TS_DEVICE, which Tailscale accepts by default
@@ -332,15 +200,27 @@ fi
 # Create a chain for TailGuard forward, drop external destinations
 iptables -P FORWARD DROP
 iptables -N tg-forward
-iptables -A tg-forward -i "${WARP_DEVICE}" ! -o "${TS_DEVICE}" -j DROP
-iptables -A tg-forward -i "${TS_DEVICE}" ! -o "${WARP_DEVICE}" -j DROP
-iptables -A tg-forward -i "${WARP_DEVICE}" -j MARK --set-xmark "${WARP_FORWARD_MARK}"
+if [ "$WARP_ENABLE" = "1" ]; then
+  iptables -A tg-forward -i "${WARP_DEVICE}" ! -o "${TS_DEVICE}" -j DROP
+  iptables -A tg-forward -i "${TS_DEVICE}" ! -o "${WARP_DEVICE}" -j DROP
+  iptables -A tg-forward -i "${WARP_DEVICE}" -j MARK --set-xmark "${WARP_FORWARD_MARK}"
+else
+  # Exit-node traffic uses Docker's own network and its IP address.
+  iptables -A tg-forward -i "${TS_DEVICE}" -o "${NETDEV}" -j ACCEPT
+  iptables -A tg-forward -i "${NETDEV}" -o "${TS_DEVICE}" -m state --state ESTABLISHED,RELATED -j ACCEPT
+  iptables -A tg-forward -j DROP
+fi
 
-# Create a chain for TailGuard postrouting, masquerade packets. The
-# Tailscale rules already set masquerade for Tailscale originating
-# packets, so only WARP originating packets need the rule.
+# Create a chain for TailGuard postrouting and masquerade as needed.
 iptables -t nat -N tg-postrouting
-iptables -t nat -A tg-postrouting -m mark --mark "${WARP_FORWARD_MARK}" -j MASQUERADE
+if [ "$WARP_ENABLE" = "1" ]; then
+  # Tailscale already masquerades its own packets; only WARP-origin packets need this.
+  iptables -t nat -A tg-postrouting -m mark --mark "${WARP_FORWARD_MARK}" -j MASQUERADE
+else
+  # Peer traffic and locally generated tailnet-sourced traffic both need NAT.
+  iptables -t nat -A tg-postrouting -i "${TS_DEVICE}" -o "${NETDEV}" -j MASQUERADE
+  iptables -t nat -A tg-postrouting -s 100.64.0.0/10 -o "${NETDEV}" -j MASQUERADE
+fi
 
 # Drop all incoming packets by default, unless localhost or required
 ip6tables -A INPUT -i lo -j ACCEPT
@@ -352,13 +232,10 @@ ip6tables -P INPUT DROP
 
 # Create a chain for TailGuard input, dropping incoming connections
 ip6tables -N tg-input
-# Allow mihomo mixed proxy through the container firewall
-ip6tables -I tg-input 1 -p tcp --dport 7890 -j ACCEPT
-if [ "$USQUE_ENABLE" = "1" ]; then
-  ip6tables -I tg-input 1 -p tcp --dport "$USQUE_PORT" -j ACCEPT
-fi
 if [ "${TG_EXPOSE_HOST:-0}" -eq 1 ]; then
-  ip6tables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
+  if [ "$WARP_ENABLE" = "1" ]; then
+    ip6tables -A tg-input -i "${WARP_DEVICE}" -j ACCEPT
+  fi
   ip6tables -A tg-input -i "${TS_DEVICE}" -j ACCEPT
 else
   # This is only for TS_DEVICE, which Tailscale accepts by default
@@ -369,19 +246,32 @@ fi
 # Create a chain for TailGuard forward, drop external destinations
 ip6tables -P FORWARD DROP
 ip6tables -N tg-forward
-ip6tables -A tg-forward -i "${WARP_DEVICE}" ! -o "${TS_DEVICE}" -j DROP
-ip6tables -A tg-forward -i "${TS_DEVICE}" ! -o "${WARP_DEVICE}" -j DROP
-ip6tables -A tg-forward -i "${WARP_DEVICE}" -j MARK --set-xmark "${WARP_FORWARD_MARK}"
+if [ "$WARP_ENABLE" = "1" ]; then
+  ip6tables -A tg-forward -i "${WARP_DEVICE}" ! -o "${TS_DEVICE}" -j DROP
+  ip6tables -A tg-forward -i "${TS_DEVICE}" ! -o "${WARP_DEVICE}" -j DROP
+  ip6tables -A tg-forward -i "${WARP_DEVICE}" -j MARK --set-xmark "${WARP_FORWARD_MARK}"
+else
+  ip6tables -A tg-forward -i "${TS_DEVICE}" -o "${NETDEV}" -j ACCEPT
+  ip6tables -A tg-forward -i "${NETDEV}" -o "${TS_DEVICE}" -m state --state ESTABLISHED,RELATED -j ACCEPT
+  ip6tables -A tg-forward -j DROP
+fi
 
 # Create a chain for TailGuard postrouting, masquerade packets
 ip6tables -t nat -N tg-postrouting
-ip6tables -t nat -A tg-postrouting -m mark --mark "${WARP_FORWARD_MARK}" -j MASQUERADE
+if [ "$WARP_ENABLE" = "1" ]; then
+  ip6tables -t nat -A tg-postrouting -m mark --mark "${WARP_FORWARD_MARK}" -j MASQUERADE
+else
+  ip6tables -t nat -A tg-postrouting -i "${TS_DEVICE}" -o "${NETDEV}" -j MASQUERADE
+  ip6tables -t nat -A tg-postrouting -s fd7a:115c:a1e0::/48 -o "${NETDEV}" -j MASQUERADE
+fi
 
-# Set PMTU discovery for both tun devices to avoid packet fragmentation
-iptables -t mangle -A FORWARD -o "${WARP_DEVICE}" -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+# Set PMTU discovery for tunnel devices to avoid packet fragmentation
 iptables -t mangle -A FORWARD -o "${TS_DEVICE}" -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
-ip6tables -t mangle -A FORWARD -o "${WARP_DEVICE}" -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
 ip6tables -t mangle -A FORWARD -o "${TS_DEVICE}" -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+if [ "$WARP_ENABLE" = "1" ]; then
+  iptables -t mangle -A FORWARD -o "${WARP_DEVICE}" -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  ip6tables -t mangle -A FORWARD -o "${WARP_DEVICE}" -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+fi
 
 # Add Tailscale routing table to the routing rules, since it's not
 # added by our patched Tailscale. This is required to prevent the WARP
@@ -405,7 +295,9 @@ else
 fi
 
 # Let Tailscale through the WARP firewall, repeated in healthcheck.sh
-/tailzerotrust/healthcheck.sh warp-firewall
+if [ "$WARP_ENABLE" = "1" ]; then
+  /tailzerotrust/healthcheck.sh warp-firewall
+fi
 
 echo "All rules set up, waiting for healthcheck for finalisation"
 
@@ -432,7 +324,11 @@ unset TS_SOCKS5_SERVER
 export TS_STATE_DIR="/tailzerotrust/state"
 export TS_USERSPACE="false"
 
-export TS_NETMON_IGNORE="${WARP_DEVICE}"
+if [ "$WARP_ENABLE" = "1" ]; then
+  export TS_NETMON_IGNORE="${WARP_DEVICE}"
+else
+  unset TS_NETMON_IGNORE
+fi
 export TS_TAILSCALED_EXTRA_ARGS="--tun=${TS_DEVICE} --port=${TS_PORT}"
 TS_EXTRA_ARGS="--reset --accept-routes --advertise-exit-node"
 if [ -n "${TS_LOGIN_SERVER:-}" ]; then TS_EXTRA_ARGS="$TS_EXTRA_ARGS --login-server=${TS_LOGIN_SERVER:-}"; fi
@@ -440,8 +336,6 @@ export TS_EXTRA_ARGS
 
 # Record the startup epoch to file for reference
 date +%s > "${STARTUP_EPOCH_PATH}"
-
-start_usque
 
 echo "Starting tailscaled with args: ${TS_TAILSCALED_EXTRA_ARGS}"
 echo "Starting tailscale with args: ${TS_EXTRA_ARGS}"

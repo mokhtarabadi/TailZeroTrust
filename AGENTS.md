@@ -6,17 +6,17 @@ The absolute first action of any task is to read this `AGENTS.md` file. Then rea
 
 ## Project Overview
 
-TailZeroTrust is a Docker container app that turns the official Cloudflare WARP client into a Tailscale exit node: traffic from any device in the tailnet that selects this node as its exit node egresses through Cloudflare WARP or a Cloudflare Zero Trust organization. It is a fork of TailGuard with the WireGuard tunnel replaced by the Cloudflare WARP daemon, and additionally bundles mihomo (Clash Meta) as a mixed HTTP/SOCKS5 proxy (port 7890) whose traffic also egresses via WARP.
+TailZeroTrust is a Docker container app that turns the official Cloudflare WARP client into a Tailscale exit node: traffic from any device in the tailnet that selects this node as its exit node egresses through Cloudflare WARP or a Cloudflare Zero Trust organization. It is a fork of TailGuard with the WireGuard tunnel replaced by the Cloudflare WARP daemon.
 
-Tech stack: Docker (Ubuntu 24.04 base), POSIX shell (`/bin/sh` entrypoint + healthcheck), iptables/ip6tables/nftables firewalling, GitHub Actions (GHCR build/publish, mihomo release tracking), mihomo YAML config, Tailscale patched binaries, Cloudflare WARP daemon. No application-language runtime (no Node/Python/Java). Verification is runtime (container healthcheck + `curl` trace), not a unit-test suite.
+Tech stack: Docker (Ubuntu 24.04 base), POSIX shell (`/bin/sh` entrypoint + healthcheck), iptables/ip6tables/nftables firewalling, GitHub Actions (GHCR build/publish), Tailscale patched binaries, official Cloudflare WARP daemon. No application-language runtime (no Node/Python/Java). Verification is runtime (container healthcheck + `curl` trace), not a unit-test suite.
 
 ## Setup & Dev Commands
 
 - Build: `docker compose build`
 - Run: `docker compose up -d`
-- Test: runtime healthcheck only — `docker exec tailzerotrust-mihomo /tailzerotrust/healthcheck.sh` (expects exit 0 + `warp=on` trace)
+- Test: runtime healthcheck only — `docker exec tailzerotrust /tailzerotrust/healthcheck.sh` (expects exit 0)
 - Lint: `shellcheck bin/entrypoint.sh bin/healthcheck.sh` (recommended; not wired in CI)
-- Dev: `docker compose up -d` (logs via `docker logs -f tailzerotrust-mihomo`)
+- Dev: `docker compose up -d` (logs via `docker logs -f tailzerotrust`)
 
 ## Actionable Guardrails (Do's & Don'ts)
 
@@ -86,7 +86,7 @@ You MUST strictly adhere to these exact paths. Do not create duplicates elsewher
 You MUST follow these skill loading rules in every session:
 
 - **Task-Generator Skill:** Before creating any new task file, you MUST load the `kanban-lifecycle` skill using the `skill` tool to ensure the correct template format with `<!-- BEGIN_GIT_DIFF -->` / `<!-- END_GIT_DIFF -->` markers.
-- **Project Skills:** Before implementing any task, you MUST load every available skill matching the project's tech stack. This project uses Docker + POSIX shell + GitHub Actions; **no stack skill exactly matches** (no `docker-shell` / `github-actions` skill exists). Record an explicit skip per the fallback rule: repo root scan, marker scan list (`Dockerfile`, `docker-compose.yml`, `bin/*.sh`, `.github/workflows/*.yml`, `mihomo-config.yaml`), matched skills list (none), reason phrase "no stack skill matches Docker/shell/CI infra". Apply closest skill for discipline only when a task touches a matching domain (e.g. `debug-instrumentation` for complex bugs).
+- **Project Skills:** Before implementing any task, you MUST load every available skill matching the project's tech stack. This project uses Docker + POSIX shell + GitHub Actions; **no stack skill exactly matches** (no `docker-shell` / `github-actions` skill exists). Record an explicit skip per the fallback rule: repo root scan, marker scan list (`Dockerfile`, `docker-compose.yml`, `bin/*.sh`, `.github/workflows/*.yml`, `tailscale-patches/*.patch`), matched skills list (none), reason phrase "no stack skill matches Docker/shell/CI infra". Apply closest skill for discipline only when a task touches a matching domain (e.g. `debug-instrumentation` for complex bugs).
 
 ### Project Skills (local)
 

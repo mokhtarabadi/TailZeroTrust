@@ -1,7 +1,7 @@
 services:
   tailzerotrust:
-    image: tailzerotrust-mihomo:local
-    container_name: tailzerotrust-mihomo
+    image: tailzerotrust:local
+    container_name: tailzerotrust
     build: .
     pull_policy: build
     env_file:
@@ -9,16 +9,12 @@ services:
         required: false
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
-      - TS_HOSTNAME=${TS_HOSTNAME:-warp-exit-mihomo}
+      - TS_HOSTNAME=${TS_HOSTNAME:-warp-exit}
       - TS_PORT=${TS_PORT:-41641}
+      - WARP_ENABLE=${WARP_ENABLE:-1}
       - WARP_ORGANIZATION=${WARP_ORGANIZATION:-}
       - WARP_AUTH_CLIENT_ID=${WARP_AUTH_CLIENT_ID:-}
       - WARP_AUTH_CLIENT_SECRET=${WARP_AUTH_CLIENT_SECRET:-}
-      - MIHOMO_IP_VERSION=${MIHOMO_IP_VERSION:-dual}
-      - USQUE_ENABLE=${USQUE_ENABLE:-0}
-      - USQUE_PORT=${USQUE_PORT:-8086}
-      - USQUE_MODE=${USQUE_MODE:-http-proxy}
-      - USQUE_IP_VERSION=${USQUE_IP_VERSION:-dual}
     cap_add:
       - NET_ADMIN
     devices:
@@ -28,13 +24,10 @@ services:
       net.ipv4.conf.all.src_valid_mark: "1"
       net.ipv6.conf.all.forwarding: "1"
     ports:
-      - "7890:7890/tcp"
-      - "${USQUE_PORT:-8086}:${USQUE_PORT:-8086}/tcp"
       - "41642:41641/udp"
     volumes:
       - ./state:/tailzerotrust/state
       - ./warp:/var/lib/cloudflare-warp
-      - ./usque:/var/lib/usque
     networks:
       - ip6net
     restart: unless-stopped
